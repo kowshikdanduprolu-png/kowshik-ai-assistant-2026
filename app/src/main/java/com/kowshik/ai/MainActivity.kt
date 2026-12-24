@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.view.Gravity
 import android.widget.*
 import android.view.ViewGroup
+import android.net.Uri
 
 class MainActivity : Activity() {
 
@@ -40,7 +41,7 @@ class MainActivity : Activity() {
         subtitle.gravity = Gravity.CENTER
 
         resultText = TextView(this)
-        resultText.text = "Hello! How can I help you?"
+        resultText.text = "Hello! What can I do for you?"
         resultText.textSize = 20f
         resultText.setTextColor(Color.WHITE)
         resultText.gravity = Gravity.CENTER
@@ -63,20 +64,8 @@ class MainActivity : Activity() {
         layout.addView(title)
         layout.addView(subtitle)
         layout.addView(resultText)
-        layout.addView(
-            englishButton,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        )
-        layout.addView(
-            teluguButton,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        )
+        layout.addView(englishButton)
+        layout.addView(teluguButton)
 
         setContentView(layout)
     }
@@ -91,23 +80,62 @@ class MainActivity : Activity() {
             return
         }
 
-        openSpeechRecognition()
-    }
-
-    private fun openSpeechRecognition() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         intent.putExtra(
             RecognizerIntent.EXTRA_LANGUAGE_MODEL,
             RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
         )
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, selectedLanguage)
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, selectedLanguage)
         intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to KOWSHIK AI")
 
         try {
             startActivityForResult(intent, REQUEST_SPEECH)
         } catch (e: Exception) {
-            resultText.text = "Speech recognition is unavailable."
+            resultText.text = "Speech recognition unavailable."
+        }
+    }
+
+    private fun openApp(packageName: String, appName: String) {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+
+        if (launchIntent != null) {
+            resultText.text = "Opening $appName..."
+            startActivity(launchIntent)
+        } else {
+            resultText.text = "$appName is not installed."
+        }
+    }
+
+    private fun handleCommand(command: String) {
+        val text = command.lowercase()
+
+        when {
+            text.contains("youtube") ->
+                openApp("com.google.android.youtube", "YouTube")
+
+            text.contains("whatsapp") ->
+                openApp("com.whatsapp", "WhatsApp")
+
+            text.contains("chrome") ->
+                openApp("com.android.chrome", "Chrome")
+
+            text.contains("google") || text.contains("search") -> {
+                val query = text
+                    .replace("search for", "")
+                    .replace("search", "")
+                    .replace("google", "")
+                    .trim()
+
+                val intent = Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://www.google.com/search?q=" +
+                        Uri.encode(query))
+                )
+                startActivity(intent)
+            }
+
+            else -> resultText.text =
+                "I heard: $command. I don't know that command yet."
         }
     }
 
@@ -116,14 +144,14 @@ class MainActivity : Activity() {
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        super.onRequestPermissionsResult(
+            requestCode, permissions, grantResults
+        )
 
         if (requestCode == REQUEST_MIC &&
             grantResults.isNotEmpty() &&
             grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            openSpeechRecognition()
-        } else if (requestCode == REQUEST_MIC) {
-            resultText.text = "Microphone permission is needed."
+            startListening()
         }
     }
 
@@ -139,8 +167,12 @@ class MainActivity : Activity() {
                 RecognizerIntent.EXTRA_RESULTS
             )
 
-            resultText.text = results?.firstOrNull()
-                ?: "I couldn't understand. Please try again."
+            val command = results?.firstOrNull()
+
+            if (command != null) {
+                resultText.text = "You said: $command"
+                handleCommand(command)
+            }
         }
     }
 }
