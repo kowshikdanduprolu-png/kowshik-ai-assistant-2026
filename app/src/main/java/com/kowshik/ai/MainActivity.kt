@@ -9,14 +9,15 @@ import android.speech.RecognizerIntent
 import android.graphics.Color
 import android.view.Gravity
 import android.widget.*
-import android.view.ViewGroup
 import android.net.Uri
+import android.os.Build
 
 class MainActivity : Activity() {
 
     private lateinit var resultText: TextView
     private val REQUEST_MIC = 101
     private val REQUEST_SPEECH = 102
+    private val REQUEST_NOTIFICATION = 103
     private var selectedLanguage = "en-IN"
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,11 +42,17 @@ class MainActivity : Activity() {
         subtitle.gravity = Gravity.CENTER
 
         resultText = TextView(this)
-        resultText.text = "Hello! What can I do for you?"
+        resultText.text = "Hello! How can I help?"
         resultText.textSize = 20f
         resultText.setTextColor(Color.WHITE)
         resultText.gravity = Gravity.CENTER
-        resultText.setPadding(10, 40, 10, 40)
+        resultText.setPadding(10, 30, 10, 30)
+
+        val startButton = Button(this)
+        startButton.text = "▶ START LISTENING"
+        startButton.setOnClickListener {
+            startVoiceService()
+        }
 
         val englishButton = Button(this)
         englishButton.text = "🎙 Speak English"
@@ -64,10 +71,42 @@ class MainActivity : Activity() {
         layout.addView(title)
         layout.addView(subtitle)
         layout.addView(resultText)
+        layout.addView(startButton)
         layout.addView(englishButton)
         layout.addView(teluguButton)
 
         setContentView(layout)
+    }
+
+    private fun startVoiceService() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                arrayOf(Manifest.permission.RECORD_AUDIO),
+                REQUEST_MIC
+            )
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                REQUEST_NOTIFICATION
+            )
+            return
+        }
+
+        val serviceIntent = Intent(this, VoiceService::class.java)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(serviceIntent)
+        } else {
+            startService(serviceIntent)
+        }
+
+        resultText.text = "KOWSHIK AI service started."
     }
 
     private fun startListening() {
@@ -134,8 +173,7 @@ class MainActivity : Activity() {
                 startActivity(intent)
             }
 
-            else -> resultText.text =
-                "I heard: $command. I don't know that command yet."
+            else -> resultText.text = "I heard: $command"
         }
     }
 
@@ -144,14 +182,14 @@ class MainActivity : Activity() {
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
-        super.onRequestPermissionsResult(
-            requestCode, permissions, grantResults
-        )
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
 
         if (requestCode == REQUEST_MIC &&
             grantResults.isNotEmpty() &&
             grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            startListening()
+            startVoiceService()
+        } else if (requestCode == REQUEST_NOTIFICATION) {
+            resultText.text = "Please tap Start Listening again."
         }
     }
 
@@ -163,11 +201,9 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
 
         if (requestCode == REQUEST_SPEECH && resultCode == RESULT_OK) {
-            val results = data?.getStringArrayListExtra(
+            val command = data?.getStringArrayListExtra(
                 RecognizerIntent.EXTRA_RESULTS
-            )
-
-            val command = results?.firstOrNull()
+            )?.firstOrNull()
 
             if (command != null) {
                 resultText.text = "You said: $command"
